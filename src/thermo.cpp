@@ -1,5 +1,4 @@
 #include "thermo.h"
-#include "MAX6675.h"
 
 
 MAX6675 thermoCouple(selectPin, dataPin, clockPin);

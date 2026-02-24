@@ -28,10 +28,12 @@ class UIElement {
         UI_TYPE type;
 
         UIElement(int x, int y, int size, UI_TYPE type);
-        void draw(String label = "");
-        void drawImage(String name);
+        void draw(const char* label = "");
+        void draw(int value);
+        void drawImage(const char* name);
         void drawRectangle(uint16_t color);
         void updateTime(int time[]);
+        void updateBlink();
         void startBlink();
         void stopBlink();
 };

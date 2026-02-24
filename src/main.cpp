@@ -11,6 +11,9 @@
 // Библиотека энкодера
 #include <EncButton.h>
 
+// Библиотеки для ПИД
+#include "heating.h"
+
 #define MAX_TEMP 250
 
 // Системные переменные
@@ -18,20 +21,34 @@ bool systemError = false;
 int curTemp = 0;
 int setTemp = 25;
 int time[3] = {0, 0, 0};
+int oldTemp = 0;
+int currentIdx = 0;
+bool is_chosen = false;
+bool init_settings_done = false;
+bool work_started = false;
+byte time_index = 0;
+uint32_t lastUpdate = 0;
 
 // Пины для дисплея
-extern const byte TFT_CS  =  10;
-extern const byte TFT_DC  =  8;
-extern const byte TFT_RST =  9;
-extern const byte TFT_BLK =  7;
+const byte TFT_CS  =  10;
+const byte TFT_DC  =  8;
+const byte TFT_RST =  9;
+const byte TFT_BLK =  7;
 
 // Пины для термопары
-extern const byte dataPin = 4;
-extern const byte clockPin = 6;
-extern const byte selectPin = 5;
+const byte dataPin = 4;
+const byte clockPin = 6;
+const byte selectPin = 5;
 
+// Пины для энкодера
+const byte s1 = 14;
+const byte s2 = 15;
+const byte key = 16;
 
-EncButton enc(14, 15, 16);  // выводы энкодера на A0 и A1, кнопка на A2
+// Пины для реле
+const byte relayPin = 17;
+
+EncButton enc(s1, s2, key);  // выводы энкодера на A0 и A1, кнопка на A2
 
 UIElement* selectableItems[] = {&elSetTemp, &elBtnStop, &elTimer};
 UIElement* items[] = {&elCurTemp, &elImage, &elRelayState};
@@ -41,7 +58,9 @@ void setup() {
   setupThermo();
   setupDisplay();
 
-  elSetTemp.draw(String(setTemp));
+  pinMode(relayPin, OUTPUT);
+
+  elSetTemp.draw(setTemp);
   elBtnStop.draw("START");
   elImage.drawImage("cooling");
 
@@ -50,16 +69,7 @@ void setup() {
   
   elTimer.updateTime(time);
   elTimer.drawRectangle(ST77XX_WHITE);
-
 }
-
-int oldTemp = 0;
-int currentIdx = 0;
-bool is_chosen = false;
-bool init_settings_done = false;
-bool work_started = false;
-byte time_index = 0;
-uint32_t lastUpdate = 0;
 
 void loop() {
   enc.tick();
@@ -69,7 +79,7 @@ void loop() {
     curTemp = updateTemperature(); // Вызываем чтение без аргументов (или как там у тебя в модуле)
     // Теперь обновляем экран только если датчик прислал что-то новое
     if (curTemp != oldTemp) {
-      elCurTemp.draw(String(curTemp));
+      elCurTemp.draw(curTemp);
       oldTemp = curTemp;
       if (!init_settings_done) {
         setTemp = curTemp + 5;
@@ -81,6 +91,7 @@ void loop() {
     }
   }
   if (init_settings_done) {
+    selectableItems[currentIdx]->updateBlink();
     if (enc.hold() && currentIdx == 1) {
       elBtnStop.drawRectangle(ST77XX_BLACK);
       if (work_started == false) {
@@ -137,30 +148,30 @@ void loop() {
             if (setTemp <= MAX_TEMP) {
                 if (enc.right()) {
                   setTemp += 1;
-                  elSetTemp.draw(String(setTemp));
+                  elSetTemp.draw(setTemp);
                 }
                 if (enc.rightH()) {
                   setTemp += 5;
-                  elSetTemp.draw(String(setTemp));
+                  elSetTemp.draw(setTemp);
                 } 
               }
             if (setTemp > MAX_TEMP) {
               setTemp = MAX_TEMP;
-              elSetTemp.draw(String(setTemp));
+              elSetTemp.draw(setTemp);
             }
             if (setTemp >= curTemp) {
               if (enc.left()) {
                 setTemp -= 1;
-                elSetTemp.draw(String(setTemp));
+                elSetTemp.draw(setTemp);
               }
               if (enc.leftH()) {
                 setTemp -= 5;
-                elSetTemp.draw(String(setTemp));
+                elSetTemp.draw(setTemp);
               }
             }
             if (setTemp < curTemp + 5) {
               setTemp = curTemp + 5;
-              elSetTemp.draw(String(setTemp));
+              elSetTemp.draw(setTemp);
             }
           break;
           case 1:

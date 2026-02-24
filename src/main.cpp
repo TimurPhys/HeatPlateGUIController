@@ -11,10 +11,13 @@
 // Библиотека энкодера
 #include <EncButton.h>
 
+#define MAX_TEMP 250
+
 // Системные переменные
 bool systemError = false;
 int curTemp = 0;
 int setTemp = 25;
+int time[3] = {0, 0, 0};
 
 // Пины для дисплея
 extern const byte TFT_CS  =  10;
@@ -40,16 +43,22 @@ void setup() {
 
   elSetTemp.draw(String(setTemp));
   elBtnStop.draw("START");
-  elTimer.draw("00:00:00");
+  elImage.drawImage("cooling");
 
-  elSetTemp.drawRectangle(ST77XX_WHITE);
+  elSetTemp.drawRectangle(ST77XX_BLUE);
   elBtnStop.drawRectangle(ST77XX_WHITE);
+  
+  elTimer.updateTime(time);
   elTimer.drawRectangle(ST77XX_WHITE);
 
 }
 
 int oldTemp = 0;
 int currentIdx = 0;
+bool is_chosen = false;
+bool init_settings_done = false;
+bool work_started = false;
+byte time_index = 0;
 uint32_t lastUpdate = 0;
 
 void loop() {
@@ -60,26 +69,116 @@ void loop() {
     curTemp = updateTemperature(); // Вызываем чтение без аргументов (или как там у тебя в модуле)
     // Теперь обновляем экран только если датчик прислал что-то новое
     if (curTemp != oldTemp) {
-      Serial.println("Обновление экрана...");
-
       elCurTemp.draw(String(curTemp));
       oldTemp = curTemp;
+      if (!init_settings_done) {
+        setTemp = curTemp + 5;
+        init_settings_done = true;
+      }
+      if (setTemp < curTemp + 5) {
+        setTemp = curTemp + 5;
+      }
     }
   }
-
-  if (enc.right()) {
-        selectableItems[currentIdx]->drawRectangle(ST77XX_WHITE); // Стираем старую рамку
-        currentIdx = (currentIdx + 1) % 3;
-        selectableItems[currentIdx]->drawRectangle(ST77XX_BLUE); // Рисуем новую рамку
+  if (init_settings_done) {
+    if (enc.hold() && currentIdx == 1) {
+      elBtnStop.drawRectangle(ST77XX_BLACK);
+      if (work_started == false) {
+        work_started = true;
+        elBtnStop.draw("STOP");
+        elImage.drawImage("heating");
+        elBtnStop.drawRectangle(ST77XX_RED);
+      } else {
+        work_started = false;
+        elBtnStop.drawRectangle(ST77XX_BLACK);
+        elBtnStop.draw("START");
+        elImage.drawImage("cooling");
+        elBtnStop.drawRectangle(ST77XX_BLUE);
+      }
     }
-    
-    if (enc.left()) {
-        selectableItems[currentIdx]->drawRectangle(ST77XX_WHITE);
-        currentIdx = (currentIdx - 1 + 3) % 3;
-        selectableItems[currentIdx]->drawRectangle(ST77XX_BLUE);
+
+    if (!work_started) {
+      if (enc.click() && currentIdx != 1) {
+        if (!is_chosen) { // Срабатывает, если ничего не выбрано
+          is_chosen = !is_chosen;
+          time_index = 0;
+        } else {
+          if (currentIdx == 2) {
+            time_index++;
+            if (time_index > 2) { // Если прошли часы, минуты и секунды
+                is_chosen = false;
+                selectableItems[currentIdx]->stopBlink();
+            }
+          }
+          else {
+            is_chosen = false;
+            selectableItems[currentIdx]->stopBlink();
+          }
+        }
+      }
+    if (!is_chosen) {
+      selectableItems[currentIdx]->stopBlink();
+      if (enc.right()) {
+          selectableItems[currentIdx]->drawRectangle(ST77XX_WHITE); // Стираем старую рамку
+          currentIdx = (currentIdx + 1) % 3;
+          selectableItems[currentIdx]->drawRectangle(ST77XX_BLUE); // Рисуем новую рамку
+      }
+      
+      else if (enc.left()) {
+          selectableItems[currentIdx]->drawRectangle(ST77XX_WHITE);
+          currentIdx = (currentIdx - 1 + 3) % 3;
+          selectableItems[currentIdx]->drawRectangle(ST77XX_BLUE);
+      }
     }
-
-  
-
-
+    else {
+        switch(currentIdx) {
+          case 0: // Выбрано изменения температуры
+            selectableItems[currentIdx]->startBlink();
+            if (setTemp <= MAX_TEMP) {
+                if (enc.right()) {
+                  setTemp += 1;
+                  elSetTemp.draw(String(setTemp));
+                }
+                if (enc.rightH()) {
+                  setTemp += 5;
+                  elSetTemp.draw(String(setTemp));
+                } 
+              }
+            if (setTemp > MAX_TEMP) {
+              setTemp = MAX_TEMP;
+              elSetTemp.draw(String(setTemp));
+            }
+            if (setTemp >= curTemp) {
+              if (enc.left()) {
+                setTemp -= 1;
+                elSetTemp.draw(String(setTemp));
+              }
+              if (enc.leftH()) {
+                setTemp -= 5;
+                elSetTemp.draw(String(setTemp));
+              }
+            }
+            if (setTemp < curTemp + 5) {
+              setTemp = curTemp + 5;
+              elSetTemp.draw(String(setTemp));
+            }
+          break;
+          case 1:
+            
+          break;
+          case 2:
+            selectableItems[currentIdx]->startBlink();
+            if (enc.right() && time[time_index] < 59) {
+              time[time_index]++;
+              elTimer.updateTime(time);
+            }
+            else if (enc.left() && time[time_index] > 0) {
+              time[time_index]--;
+              elTimer.updateTime(time);
+            }
+          break;
+        }
+      }
+    }
+  }
 }
